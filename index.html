@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>タイムカード</title>
+<meta name="apple-mobile-web-app-title" content="タイムカード">
+<meta name="robots" content="noindex">
+<style>
+  :root{color-scheme:light;--green:#14532d;--green2:#166534;--cream:#fffaf0;--ink:#1f2937;--muted:#6b7280;--line:#d1d5db;--amber:#92400e;--red:#991b1b}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--cream);color:var(--ink)}
+  main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+  h1{font-size:24px;margin:8px 0 4px}
+  .sub{color:var(--muted);margin:0 0 20px;line-height:1.6}
+  .card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+  label{display:block;font-weight:700;margin:12px 0 6px}
+  input,select,textarea{width:100%;font-size:18px;padding:13px;border:1px solid var(--line);border-radius:12px;background:#fff}
+  button{width:100%;border:0;border-radius:16px;padding:20px 14px;font-size:24px;font-weight:800;margin:10px 0;cursor:pointer}
+  .in{background:var(--green);color:#fff}
+  .out{background:#fff;color:var(--green);border:3px solid var(--green)}
+  .leave{background:#fef3c7;color:var(--amber);border:2px solid #f59e0b}
+  .small{font-size:17px;padding:14px;background:var(--green2);color:#fff}
+  .ghost{background:#fff;color:var(--ink);border:1px solid var(--line);font-size:16px;padding:12px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .num{font-size:28px;font-weight:800}
+  .label{color:var(--muted);font-size:14px}
+  .note{line-height:1.7;color:var(--muted)}
+  .warn{color:var(--red);font-weight:700}
+  .ok{color:var(--green);font-weight:800;font-size:20px}
+  .hidden{display:none}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th,td{border-bottom:1px solid var(--line);padding:9px 4px;text-align:left;vertical-align:top}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+  .tabs button{font-size:17px;padding:13px;margin:0;background:#e5e7eb;color:var(--ink)}
+  .tabs button.active{background:var(--green);color:#fff}
+  .msg{border-radius:14px;padding:14px 16px;font-weight:700;line-height:1.6;margin:12px 0}
+  .msg:empty{display:none} .msg{white-space:pre-line}
+  .msg.good{background:#dcfce7;color:var(--green)} .msg.bad{background:#fee2e2;color:var(--red)} .msg.wait{background:#fef3c7;color:var(--amber)}
+  h2{font-size:19px;margin:0 0 10px} summary{font-size:19px;font-weight:800;cursor:pointer;padding:4px 0}
+  button:disabled{opacity:.5} :focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+  td button{font-size:15px;padding:9px 10px;margin:3px 0;border-radius:10px}
+  .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .grid>*{min-width:0} .grid input{padding:13px 8px}
+  .four{grid-template-columns:repeat(4,1fr);margin:10px 0 4px;gap:6px} .four button{font-size:15px;padding:13px 2px}
+  .todo{border:2px solid #f59e0b;border-radius:14px;padding:14px;margin:0 0 12px} .todo b{font-size:18px} .todo p{margin:6px 0;line-height:1.7} .kind{color:var(--amber);font-size:14px;font-weight:700}
+  dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:10px 0} dd{margin:0;font-weight:700;text-align:right}
+  .item{border-top:1px solid var(--line);padding:12px 0} .item:first-of-type{border-top:0}
+  .tag{display:inline-block;background:#fef3c7;color:var(--amber);border-radius:8px;padding:2px 7px;font-size:13px;margin:1px 2px 1px 0}
+  dialog{border:0;border-radius:18px;padding:22px;width:min(92vw,400px);font-size:18px;line-height:1.7;color:var(--ink);background:#fff} dialog::backdrop{background:rgba(0,0,0,.45)}
+  dialog p{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere} dialog .grid button{font-size:18px;padding:14px;margin:6px 0 0}
+  .scroll{overflow-x:auto} .num{overflow-wrap:anywhere;white-space:pre-line} #demoBar{background:#1f2937;color:#fff;padding:10px 16px;font-size:14px;line-height:1.6;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">勤怠</h1>
+  <div id="msg" class="msg" role="status" aria-live="polite"></div>
+
+  <section id="loginView" class="hidden">
+    <form class="card" id="loginForm">
+      <p class="note" id="loginNote">最初の1回だけ暗証番号を入れてください。</p>
+      <label for="pin">暗証番号</label>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off">
+      <button class="small" id="btnLogin" type="submit">はじめる</button>
+    </form>
+  </section>
+
+  <section id="staffView" class="hidden">
+    <div id="missing" class="msg bad"></div>
+    <div id="reply" class="card hidden"><p id="replyText" style="margin:0 0 6px;font-weight:700;line-height:1.7;white-space:pre-line"></p><button class="ghost" id="btnReply" type="button">わかりました</button></div>
+    <div class="card">
+      <div class="grid">
+        <div><div class="label" id="lblIn">今日の出勤</div><div class="num" id="todayIn">--:--</div></div>
+        <div><div class="label" id="lblOut">今日の退勤</div><div class="num" id="todayOut">--:--</div></div>
+        <div><div class="label">1日の労働時間</div><div class="num" id="todayWork">--</div></div>
+      </div>
+      <details id="corrected" class="warn hidden"></details>
+    </div>
+    <div id="pending" class="msg wait" style="white-space:pre-line"></div>
+    <button class="in" id="btnIn" type="button">出勤</button>
+    <button class="out" id="btnOut" type="button">退勤</button>
+    <button class="leave" id="btnLeave" type="button">有給申請</button>
+    <div class="card hidden" id="leaveBox">
+      <p class="note" style="margin:0">有給の残り：<span id="leaveLeft">--日</span></p>
+      <label for="leaveDate">休みたい日</label>
+      <input id="leaveDate" type="date">
+      <button class="small" id="btnLeaveSend" type="button">この日で申請する</button>
+      <div id="myReqs"></div>
+    </div>
+    <p class="note">押し忘れたら、社長へ連絡してください。<br>場所は出勤と退勤を押した時だけ記録します。</p>
+  </section>
+
+  <section id="adminView" class="hidden">
+    <div class="tabs four" id="tabs" role="tablist"><button type="button" role="tab" data-tab="now">今日</button><button type="button" role="tab" data-tab="leave">有給</button><button type="button" role="tab" data-tab="month">月の時間</button><button type="button" role="tab" data-tab="set">設定</button></div>
+
+    <div id="tab-now">
+      <div class="card"><h2 id="todoHead">今やること</h2><div id="warnList"></div><div id="reqList"></div><div id="missList"></div><div id="waitList"></div><p id="todoNone" class="note" style="margin:0">今やることはありません。</p></div>
+      <div class="card"><h2>今日の出勤</h2><div class="scroll"><table><thead><tr><th>名前</th><th>出勤</th><th>退勤</th><th></th></tr></thead><tbody id="todayList"></tbody></table></div></div>
+    </div>
+
+    <div id="tab-leave" class="hidden">
+      <div class="card"><h2>有給の残り</h2><p class="note" style="margin:0 0 6px">名前を押すと、くわしい内訳が見られます。</p><div id="leaveList"></div></div>
+      <div class="card"><h2>これからの有給</h2><div id="doneList"></div></div>
+      <details class="card" id="lotBox"><summary>有給の日数を直す</summary><p class="note">付けた日数を間違えた時だけ使います。前の記録も残ります。</p>
+        <label for="lotSel">だれの、いつの分</label><select id="lotSel"></select>
+        <label for="lotRate">8割以上出勤したか</label><select id="lotRate"><option value="1">はい（有給を付ける）</option><option value="">いいえ（0日にする）</option></select>
+        <label for="lotUsed">このアプリを使う前に休んだ日数</label><input id="lotUsed" type="number" min="0" max="20" inputmode="numeric"><label for="lotReason">理由</label><input id="lotReason"><button class="small" id="btnLot" type="button">直す</button></details>
+    </div>
+
+    <div id="tab-month" class="hidden">
+    <div class="card"><h2>働いた時間</h2>
+      <label for="month">月</label><input id="month" type="month">
+      <p id="lockNote" class="note"></p>
+      <div id="monthList"></div>
+      <button class="ghost" id="btnCsv" type="button">給与計算用のファイルを出す</button>
+      <button class="ghost" id="btnConfirm" type="button">この月を確定する</button>
+    </div>
+    <details class="card" id="fixBox"><summary>時刻を直す</summary>
+      <label for="fixStaff">名前</label><select id="fixStaff"></select>
+      <label for="fixDay">日にち</label><input id="fixDay" type="date">
+      <label for="fixTarget">直す記録</label><select id="fixTarget"></select>
+      <div id="fixTimeBox"><label for="fixAfterDay">直した後の日にち</label><input id="fixAfterDay" type="date"><label for="fixTime">直した後の時刻</label><input id="fixTime" type="time"></div>
+      <label for="fixReason">理由</label><input id="fixReason" placeholder="例：退勤の押し忘れ">
+      <button class="small" id="btnFix" type="button">直す</button>
+      <p class="note">元の記録は消えません。直した人と日時も残ります。</p>
+      <div id="fixLog"></div>
+    </details>
+    </div>
+
+    <div id="tab-set" class="hidden">
+    <details class="card" id="stBox"><summary>スタッフの登録と変更</summary>
+      <label for="stId">だれ</label><select id="stId"></select>
+      <label for="stName">名前</label><input id="stName">
+      <p id="stNext" class="warn" style="margin:8px 0 0"></p><label for="stHire">入社日（有給を付けた後は変えられません）</label><input id="stHire" type="date">
+      <div class="grid"><div><label for="stDays">週の日数</label><input id="stDays" type="number" min="1" max="7" inputmode="numeric"></div><div><label for="stHours">週の時間</label><input id="stHours" type="number" min="1" max="60" step="0.5" inputmode="decimal"></div></div>
+      <label for="stYear">1年の働く日数（週の日数がばらつく人だけ）</label><input id="stYear" type="number" min="0" max="366" inputmode="numeric">
+      <div id="stFromBox"><label for="stFrom">いつから変わるか（日数・時間・休憩を変える時だけ）</label><input id="stFrom" type="date"></div>
+      <div class="grid"><div><label for="stBreak">休憩（分）</label><input id="stBreak" type="number" min="0" max="180" inputmode="numeric"></div><div><label for="stOver">何時間を超えたら引く</label><input id="stOver" type="number" min="0" max="24" step="0.5" inputmode="decimal"></div></div>
+      <label><input id="stActive" type="checkbox" style="width:auto;margin-right:8px">使っている（退職したら外す）</label>
+      <label id="stNewBox"><input id="stNew" type="checkbox" style="width:auto;margin-right:8px">リンクを作り直す（スマホをなくした・変えた時）</label>
+      <div id="stPinBox"><label for="stPin">本人の暗証番号（4〜8けた）</label><input id="stPin" inputmode="numeric" autocomplete="off"></div>
+      <button class="small" id="btnStaff" type="button">保存する</button>
+      <div id="stLink"></div>
+    </details>
+    <details class="card"><summary>勤務地の登録</summary><p class="note">登録した場所の外で押すと印が付きます。押すのは止めません。その場所に行って登録してください。</p><div id="placeList"></div>
+      <label for="plName">場所の名前</label><input id="plName" placeholder="例：会社"><label for="plRadius">広さ（半径メートル）</label><input id="plRadius" type="number" min="50" max="5000" value="300" inputmode="numeric"><button class="small" id="btnPlace" type="button">今いる場所を登録する</button></details>
+    <div class="card"><h2>データの保存</h2><p class="note" id="backupNote"></p><button class="ghost" id="btnBackup" type="button">今すぐ写しを取る</button></div>
+    </div>
+  </section>
+</main>
+<dialog id="dlg"><p id="dlgText"></p><div class="grid"><button class="ghost" id="dlgNo" type="button">やめる</button><button class="small" id="dlgYes" type="button">はい</button></div></dialog>
+
+<script>
+const API='https://script.google.com/macros/s/AKfycbxkJINgVFCDe0F4yiJq_ucMRH1W35GL94dFAeuQZzSVb5fCy53JB0jdYDMfcBbftpOr/exec';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mem={};
+const store={get(k){if(k in mem)return mem[k];try{return localStorage.getItem(k)}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(k,v);if(localStorage.getItem(k)===v){delete mem[k];return true}}catch(e){}mem[k]=v;return false},del(k){delete mem[k];try{localStorage.removeItem(k)}catch(e){}}};
+const uid=()=>crypto.randomUUID?crypto.randomUUID():[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const dur=m=>m==null?'--':Math.floor(m/60)+'時間'+(m%60?m%60+'分':'');
+const jday=d=>(+d.slice(5,7))+'/'+(+d.slice(8,10));
+const kindName=k=>k==='in'?'出勤':'退勤';
+let role='',key='',token='',me=null,adm=null,busy=false;
+
+function say(text,kind){const m=$('msg');m.textContent=text||'';m.className='msg '+(kind||'');if(text)m.scrollIntoView({block:'nearest'})}
+function ask(text,yes='はい',onlyOk=false){return new Promise(res=>{$('dlgText').textContent=text;$('dlgYes').textContent=yes;$('dlgNo').classList.toggle('hidden',onlyOk);
+  const d=$('dlg'),end=v=>{d.onclose=null;if(d.open)d.close();res(v)};$('dlgYes').onclick=()=>end(true);$('dlgNo').onclick=()=>end(false);d.onclose=()=>end(false);d.showModal()})}
+async function call(q){
+  if(window.LOCAL_API)return window.LOCAL_API(q);
+  if(!API)return{ok:false,code:'NET',message:'受付とまだつながっていません。'};
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),q.action==='confirm'||q.action==='backup'?120000:30000);
+  try{const r=await fetch(API,{method:'POST',body:JSON.stringify(q),signal:c.signal});return await r.json()}
+  catch(e){return{ok:false,code:'NET',message:'電波が届きません。'}}finally{clearTimeout(t)}
+}
+function show(v){['loginView','staffView','adminView'].forEach(x=>$(x).classList.toggle('hidden',x!==v))}
+
+/* はじめ */
+async function start(){
+  const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('a')){role='admin';key=h.get('a')}
+  else{role='staff';if(h.get('k')){if(store.get('tc_key')!==h.get('k')){store.del('tc_token');store.del('tc_state')}store.set('tc_key',h.get('k'))}key=store.get('tc_key')||'';token=store.get('tc_token')||''}
+  await begin();
+}
+async function begin(){
+  say('');me=null;adm=null;
+  $('title').textContent=role==='admin'?'勤怠（管理）':'勤怠';
+  $('loginNote').textContent=role==='admin'?'管理者の暗証番号を入れてください。1時間で自動で閉じます。':'最初の1回だけ暗証番号を入れてください。';
+  if(role==='admin'||!token){show('loginView');if(!key)say('社長からもらったリンクで開いてください。','bad');return}
+  try{me=JSON.parse(store.get('tc_state')||'null')}catch(e){}
+  if(me){drawStaff();show('staffView')}
+  await refresh();flush();
+}
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();if(busy)return;busy=true;$('btnLogin').disabled=true;say('確かめています。','wait');
+  const r=await call({action:role==='admin'?'adminLogin':'login',key,pin:$('pin').value.trim()});busy=false;$('btnLogin').disabled=false;
+  if(!r.ok){say(r.message,'bad');return}
+  $('pin').value='';token=r.data.token;say('');
+  if(role==='admin'){await admin({action:'admin'});return}
+  store.set('tc_token',token);try{navigator.storage?.persist?.()}catch(e){}await refresh();flush();
+});
+
+/* スタッフ */
+function queue(){try{return JSON.parse(store.get('tc_queue')||'[]')}catch(e){return[]}}
+function setQueue(q){return store.set('tc_queue',JSON.stringify(q))}
+function lost(){token='';store.del('tc_token');show('loginView');say('もう一度暗証番号を入れてください。まだ送れていない記録は消えません。','wait')}
+let ver=0;
+async function refresh(){
+  const v=ver,r=await call({action:'state',token});if(v!==ver)return; // 待つ間に押した分のほうが新しい
+  if(r.ok){me=r.data.state;store.set('tc_state',JSON.stringify(me));drawStaff();show('staffView')}
+  else if(r.code==='AUTH')lost();
+  else{if(!me)show('loginView');say(r.message+(me?'前に開いた時の内容を出しています。押した記録は電波が戻ると自動で送ります。':'電波のある所で開いてください。'),'wait')}
+}
+function drawStaff(){
+  $('title').textContent=me.name+'さん';
+  const n=new Date(Date.now()+9*36e5).toISOString().slice(0,10),t=me.day===n,old=!t&&!(me.ins.length>me.outs.filter(x=>x!=='--:--').length);
+  const ins=old?[]:me.ins,outs=old?[]:me.outs;
+  $('lblIn').textContent=(t||old?'今日':jday(me.day))+'の出勤';$('lblOut').textContent=(t||old?'今日':jday(me.day))+'の退勤';
+  $('todayIn').textContent=ins.join('\n')||'--:--';$('todayOut').textContent=outs.join('\n')||'--:--';
+  $('todayWork').textContent=old?'--':dur(me.work);$('leaveLeft').textContent=me.leaveWait?'確認中':me.left+'日';
+  $('corrected').classList.toggle('hidden',!me.fixes.length);$('corrected').innerHTML=me.fixes.length?'<summary style="font-size:16px">管理者が修正しました（'+me.fixes.length+'件）</summary>'+me.fixes.map(fixHtml).join(''):'';
+  drawReply();
+  $('missing').textContent=(me.missing||[]).length?me.missing.map(x=>jday(x.day)+'の'+kindName(x.kind)+'がありません。').join('\n')+'\n社長へ連絡してください。':'';
+  drawPending();
+  $('myReqs').innerHTML=me.reqs.map(r=>'<div class="item">'+jday(r.date)+'　'+esc(r.status==='日にちを相談'?'日にちを相談させてください。社長へ連絡を':r.status==='認めた'?'認められました':r.status)+'</div>').join('');
+}
+function fixHtml(f){return'<div class="item" style="color:var(--ink);font-weight:400">'+(f.name?'<b>'+esc(f.name)+'</b>　':'')+kindName(f.kind)+'<br>前：'+esc(f.before||'記録なし')+'<br>後：'+esc(f.after||'取り消し')+'<br>理由：'+esc(f.reason)+'<br><span class="label">'+esc(f.by)+'　'+esc(f.at)+'</span></div>'}
+function drawPending(){const q=queue().filter(x=>x.id!==locating),f=x=>new Date(x.at+9*36e5).toISOString().slice(5,16).replace('-','/').replace('T',' ')+' '+kindName(x.kind);
+  const mine=q.filter(x=>x.who===me?.who&&!x.fail),bad=q.filter(x=>x.who===me?.who&&x.fail),other=q.filter(x=>x.who!==me?.who);
+  $('pending').textContent=[mine.length?'まだ送れていない記録：'+mine.map(f).join('、')+'\n電波が戻ると自動で送ります。':'',bad.length?'送れなかった記録：'+bad.map(f).join('、')+'\n社長へ連絡してください。':'',other.length?'このスマホに別の人の送れていない記録が'+other.length+'件あります。その人のリンクで開くと送れます。':''].filter(Boolean).join('\n');
+  $('pending').className='msg wait'}
+const replyText={'認めた':'の有給が認められました。','日にちを相談':'の有給は日にちを相談させてください。社長へ連絡してください。','取り消し':'の有給は取り消しになりました。社長へ連絡してください。'};
+const seen=()=>{try{return JSON.parse(store.get('tc_seen')||'[]')}catch(e){return[]}};
+const replies=()=>me.reqs.filter(r=>replyText[r.status]&&!seen().includes(r.id+r.status));
+function drawReply(){const l=replies();$('reply').classList.toggle('hidden',!l.length);$('replyText').textContent=l.map(r=>jday(r.date)+replyText[r.status]).join('\n')}
+$('btnReply').onclick=()=>{store.set('tc_seen',JSON.stringify([...seen(),...replies().map(r=>r.id+r.status)].slice(-60)));drawReply()};
+function place(){return new Promise(res=>{let done=false;const end=v=>{if(!done){done=true;res(v)}};setTimeout(()=>end(null),20000);
+  if(!navigator.geolocation)return end(null);
+  try{navigator.geolocation.getCurrentPosition(p=>end({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),()=>end(null),{enableHighAccuracy:true,timeout:8000,maximumAge:0})}catch(e){end(null)}})}
+let locating='';
+async function punch(kind){
+  if(busy||!me)return;busy=true;buttons(true);
+  try{
+    const n=new Date(Date.now()+9*36e5).toISOString().slice(0,10),had=me.day===n?(kind==='in'?me.ins:me.outs).filter(x=>x!=='--:--').pop():'';
+    if(!await ask((had?'今日は'+had+'に'+kindName(kind)+'を記録しています。\nもう一度':'')+kindName(kind)+'を記録しますか？',kindName(kind)))return;
+    const item={id:uid(),who:me.who,kind,at:Date.now(),loc:null,wait:Date.now()+25000},q=queue();q.push(item);
+    const kept=setQueue(q);say(kept?'送っています。':'送っています。このスマホに残せないので、終わるまで画面を閉じないでください。','wait');
+    locating=item.id;const loc=await place();locating='';
+    const q2=queue(),x=q2.find(i=>i.id===item.id);if(x){x.loc=loc;delete x.wait;setQueue(q2)}
+    await flush(true);
+  }finally{locating='';busy=false;buttons(false)}
+}
+function buttons(off){['btnIn','btnOut','btnLeaveSend'].forEach(b=>$(b).disabled=off)}
+let sending=false;
+async function flush(fresh){
+  if(sending||role!=='staff'||!token)return;sending=true;
+  try{
+    const good=[],bad=[];
+    for(;;){
+      const x=queue().find(i=>i.who===me?.who&&!i.fail&&i.id!==locating&&!(i.wait>Date.now()));if(!x)break; // 別の画面で場所を取っている間は待つ
+      const r=await call({action:'punch',token,id:x.id,who:x.who,kind:x.kind,loc:x.loc,ageMs:Date.now()-x.at});
+      if(r.code==='REJECT'){setQueue(queue().map(i=>i.id===x.id?{...i,fail:r.message}:i));bad.push(r.message);continue}
+      if(!r.ok){
+        if(r.code==='AUTH'){lost();return}
+        say('まだ送れていません。電波が戻ると自動で送ります。'+(Object.keys(mem).includes('tc_queue')?'このスマホに残せないので、画面を閉じないでください。':'このスマホに残してあります。'),'bad');return}
+      setQueue(queue().filter(i=>i.id!==x.id));ver++;me=r.data.state;store.set('tc_state',JSON.stringify(me));drawStaff();
+      good.push(kindName(x.kind)+(r.data.result.again?'は'+r.data.result.time+'に記録されています':'を記録しました（'+r.data.result.time+'）')+(x.loc?'':'　場所なし'));
+    }
+    if(good.length||bad.length)say([...good,...bad].join('\n'),bad.length?'bad':'good');
+  }finally{sending=false;if(me)drawPending()}
+}
+$('btnIn').onclick=()=>punch('in');$('btnOut').onclick=()=>punch('out');
+$('btnLeave').onclick=()=>$('leaveBox').classList.toggle('hidden');
+let leaveTry=null;
+$('btnLeaveSend').onclick=async()=>{const d=$('leaveDate').value;if(busy)return;if(!d){say('休みたい日を選んでください。','bad');return}busy=true;buttons(true);
+  try{if(!await ask(jday(d)+'に有給を申請しますか？','申請する'))return;say('送っています。','wait');
+    if(!leaveTry||leaveTry.d!==d)leaveTry={d,id:uid()};
+    const r=await call({action:'leave',token,id:leaveTry.id,date:d});
+    if(r.ok){leaveTry=null;ver++;me=r.data.state;drawStaff();$('leaveDate').value='';say(jday(d)+'の有給を申請しました。','good')}
+    else if(r.code==='AUTH')lost();
+    else{if(r.code==='REJECT')leaveTry=null;say(r.code==='REJECT'?r.message:'申請はまだ送れていません。電波のある所でもう一度押してください。','bad')}
+  }finally{busy=false;buttons(false)}};
+addEventListener('online',()=>flush());setInterval(()=>{if(!busy&&queue().some(x=>x.who===me?.who&&!x.fail))flush()},30000);
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&role==='staff'&&token&&!busy){await flush();if(!busy&&!queue().some(x=>x.who===me?.who&&!x.fail))await refresh()}});
+
+/* 管理者 */
+let tryOp=null;
+async function admin(q,done){
+  if(busy)return null;busy=true;say('確かめています。','wait');document.querySelectorAll('#adminView button').forEach(b=>b.disabled=true);
+  const month=q.month||$('month').value||undefined,sig=JSON.stringify([q,month]);if(!tryOp||tryOp.sig!==sig)tryOp={sig,rid:uid()};
+  const r=await call({...q,month,token,rid:tryOp.rid});if(r.ok||!['NET','BUSY','ERROR'].includes(r.code))tryOp=null;busy=false;document.querySelectorAll('#adminView button').forEach(b=>b.disabled=false);
+  if(!r.ok){if(r.code==='AUTH')show('loginView');if(adm)$('month').value=adm.month;say(['NET','BUSY','ERROR'].includes(r.code)?r.message+'もう一度同じボタンを押してください。2回分にはなりません。':r.message,'bad');return null}
+  if(r.data.state){adm=r.data.state;drawAdmin();show('adminView')}
+  say(done||'',done?'good':'');return r.data;
+}
+function go(t){document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.tab===t;b.classList.toggle('active',on);b.setAttribute('aria-selected',on);$('tab-'+b.dataset.tab).classList.toggle('hidden',!on)})}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){go(b.dataset.tab);say('')}};go('now');
+const tags=m=>m.map(x=>'<span class="tag">'+esc(x)+'</span>').join('');
+function drawAdmin(){
+  const act=adm.staff.filter(s=>s.active);
+  $('todayList').innerHTML=act.map(s=>{const t=s.today||{ins:[],outs:[],marks:[],fixed:false};const mk=t.marks.filter(m=>m!=='退勤なし');if(t.fixed)mk.push('修正');return'<tr><td>'+esc(s.name)+'</td><td>'+(t.ins.join('<br>')||'--:--')+'</td><td>'+(t.outs.join('<br>')||'--:--')+'</td><td>'+tags(mk)+'</td></tr>'}).join('')||'<tr><td colspan="4">まだ登録がありません。</td></tr>';
+  const md=d=>d.replaceAll('-','/'),wd=d=>jday(d)+'（'+'日月火水木金土'[new Date(d+'T00:00:00Z').getUTCDay()]+'）';
+  // 今やること
+  const ask1=adm.reqs.filter(r=>r.status==='申請中').sort((x,y)=>x.date<y.date?-1:1),miss=adm.staff.flatMap(s=>s.missing.map(m=>({s,m}))),w=act.flatMap(s=>s.waiting.map(g=>({s,g}))),first=w.filter(x=>x.g.first).length,warn=[adm.mailSet?'':'有給の申請を知らせるメールがまだ決まっていません。表のメニューの「タイムカード」から決めてください。',adm.backup?.old?'データの写しが2日以上取れていません。Claudeに伝えてください。':'',...adm.staff.filter(s=>s.broken).map(s=>s.name+'さんの記録が読めません。Claudeに伝えてください。')].filter(Boolean),n=ask1.length+miss.length+w.length-first+(first?1:0)+warn.length;
+  $('warnList').innerHTML=warn.map(x=>'<div class="todo"><div class="kind">お知らせ</div><p>'+esc(x)+'</p></div>').join('');
+  $('todoHead').textContent=n?'今やること（'+n+'件）':'今やること';$('todoNone').classList.toggle('hidden',!!n);document.querySelector('[data-tab=now]').textContent=n?'今日（'+n+'）':'今日';
+  $('reqList').innerHTML=ask1.map(r=>'<div class="todo"><div class="kind">有給の申請</div><b>'+esc(r.name)+'さん　'+wd(r.date)+'</b><div class="grid"><button class="small" data-req="'+esc(r.req)+'" data-to="認めた">認める</button><button class="ghost" data-req="'+esc(r.req)+'" data-to="日にちを相談">日にちを相談</button></div></div>').join('');
+  $('missList').innerHTML=miss.map(({s,m},i)=>'<div class="todo"><div class="kind">押し忘れ</div><b>'+esc(s.name)+'さん　'+wd(m.day)+'</b><p>'+(m.kind==='twice'?'退勤が2回押されています。後のほうで数えています。':kindName(m.kind)+'の記録がありません。')+'</p><button class="small" data-miss="'+i+'">'+(m.kind==='twice'?'確かめて直す':'時刻を入れる')+'</button></div>').join('');
+  $('missList').querySelectorAll('button').forEach(b=>b.onclick=async()=>{const x=miss[b.dataset.miss],m=x.m.day.slice(0,7);if(m!==adm.month&&!await admin({action:'admin',month:m}))return;
+    go('month');$('fixBox').open=true;$('fixStaff').value=x.s.id;$('fixDay').value=x.m.day;drawFix();if(x.m.kind==='twice'){const o=[...$('fixTarget').options].find(o=>o.value[0]==='-'&&o.textContent.startsWith('退勤'));if(o)$('fixTarget').value=o.value;$('fixReason').value='退勤を2回押した'}else{$('fixTarget').value='+'+x.m.kind;$('fixReason').value=kindName(x.m.kind)+'の押し忘れ'}fixMode();$('fixBox').scrollIntoView();$('fixTime').focus()});
+  const hint='<p class="note" style="font-size:14px">有給で休んだ日と、仕事のけが・産休・育休・介護休業で休んだ日は「出勤した日」に数えます。祝日や会社の休みは「働く予定の日」に入れません。その分、目安は少なくなります。</p>';
+  const wasOpen=$('firstBox')?.open,card=({s,g},i)=>'<div class="todo"><div class="kind">有給を付ける日</div><b>'+esc(s.name)+'さん　'+g.days+'日</b><p>'+md(g.grant)+'に付く分です。<br>'+(g.first?'①':'')+md(g.from)+'から'+md(g.to)+'まで、働く予定の日の<b style="font-size:inherit">8割以上</b>出勤しましたか？<br>目安は<b style="font-size:inherit">約'+g.line+'日以上</b>です。'+(g.worked===null?'':'記録では'+g.worked+'日出勤しています。')+'</p>'+(g.first?'':hint)+''+(g.first?'<label for="used'+i+'">②この'+g.days+'日のうち、もう休んだ日数</label><input id="used'+i+'" type="number" min="0" max="'+g.days+'" value="0" inputmode="numeric">':'')+'<div class="grid"><button class="small" data-grant="'+i+'" data-rate="1">付ける</button><button class="ghost" data-grant="'+i+'" data-rate="">付けない</button></div></div>',cards=w.map((x,i)=>({f:x.g.first,h:card(x,i)}));
+  $('waitList').innerHTML=cards.filter(c=>!c.f).map(c=>c.h).join('')+(first?'<details class="todo" id="firstBox"'+(wasOpen?' open':'')+'><summary style="font-size:18px">はじめの有給の登録（'+first+'件）</summary><p class="note">使い始めの1回だけです。今までに付いた有給を入れます。8割以上出勤していれば「付ける」を押してください。</p>'+hint+cards.filter(c=>c.f).map(c=>c.h).join('')+'</details>':'');
+  $('waitList').querySelectorAll('button').forEach(b=>b.onclick=async()=>{const x=w[b.dataset.grant],used=Number($('used'+b.dataset.grant)?.value||0),rate=!!b.dataset.rate;
+    if(await ask(x.s.name+'さん\n'+(rate?'有給を'+x.g.days+'日付けます。'+(used?'\nもう休んだ'+used+'日を引いて、残りは'+(x.g.days-used)+'日です。':''):md(x.g.grant)+'の分は0日になります。')+'\n間違えた時は「有給」の画面で直せます。',rate?'付ける':'0日にする'))admin({action:'grant',staff:x.s.id,grant:x.g.grant,rateOk:rate,usedBefore:rate?used:0},x.s.name+'さんの有給を記録しました。')});
+  // 有給
+  $('leaveList').innerHTML=act.map(s=>{const l=s.leave;return'<details class="item"><summary style="font-size:17px">'+esc(s.name)+'　残り'+l.left+'日'+(s.waiting.length?' <span class="tag">登録待ち</span>':'')+(l.fives.length?' <span class="tag">年5日まだ</span>':'')+'</summary>'+l.fives.map(f=>'<p class="warn" style="margin:8px 0">'+(f.late?md(f.limit)+'までに、あと'+f.need+'日足りませんでした。':md(f.limit)+'までに、あと'+f.need+'日休んでもらう必要があります。')+'</p>').join('')+'<dl><dt>今まで付いた日数</dt><dd>'+l.granted+'日</dd><dt>使った日数</dt><dd>'+l.used+'日</dd><dt>返事待ちの申請</dt><dd>'+l.pending+'日</dd><dt>2年たって消えた日数</dt><dd>'+l.expired+'日</dd><dt>残り</dt><dd>'+l.left+'日</dd></dl>'+l.lots.filter(x=>x.end>adm.today&&x.days-x.used-x.hold>0).map(x=>'<p class="note" style="margin:4px 0">'+md(x.grant)+'の分：残り'+(x.days-x.used-x.hold)+'日（'+md(x.end)+'に消えます）</p>').join('')+'</details>'}).join('')||'<p class="note">まだ登録がありません。</p>';
+const done=adm.reqs.filter(r=>r.status==='認めた').sort((x,y)=>x.date<y.date?-1:1),dl=l=>l.map(r=>'<div class="item"><b>'+esc(r.name)+'</b>　'+wd(r.date)+(r.by?'<br><span class="label">'+esc(r.by)+'が認めました</span>':'')+'<button class="ghost" data-req="'+esc(r.req)+'" data-to="取り消し">取り消す</button></div>').join(''),past=done.filter(r=>r.date<adm.today).reverse();
+  $('doneList').innerHTML=(dl(done.filter(r=>r.date>=adm.today))||'<p class="note" style="margin:0">これからの有給はありません。</p>')+(past.length?'<details class="item"><summary style="font-size:17px">過ぎた有給（'+past.length+'件）</summary>'+dl(past)+'</details>':'');
+  const lots=act.flatMap(s=>s.leave.lots.map(l=>({s,l})));$('lotBox').classList.toggle('hidden',!lots.length);
+  $('lotSel').innerHTML=lots.map(({s,l},i)=>'<option value="'+i+'">'+esc(s.name)+'　'+l.grant.replaceAll('-','/')+'</option>').join('');$('lotSel').onchange=()=>{const x=lots[$('lotSel').value];if(x){$('lotUsed').value=x.l.before;$('lotRate').value=x.l.days?'1':''}};$('lotSel').onchange();
+  $('btnLot').onclick=async()=>{const x=lots[$('lotSel').value],reason=$('lotReason').value.trim(),rate=!!$('lotRate').value;if(!reason){say('理由を入れてください。','bad');return}
+    if(await ask(x.s.name+'さんの'+x.l.grant.replaceAll('-','/')+'の分を直しますか？\n前の記録も残ります。','直す')&&await admin({action:'grant',fix:true,staff:x.s.id,grant:x.l.grant,rateOk:rate,usedBefore:rate?Number($('lotUsed').value||0):0,reason},'有給の日数を直しました。'))$('lotReason').value=''};
+  $('placeList').innerHTML=adm.places.map(p=>'<div class="item"><b>'+esc(p.name)+'</b>　半径'+esc(p.radius)+'メートル <button class="ghost" data-place="'+esc(p.name)+'">外す</button></div>').join('')||'<p class="note">まだありません。登録するまで「勤務地の外」の印は付きません。</p>';
+  $('month').value=adm.month;$('lockNote').textContent=adm.moved?'確定した後に届いた記録などで、確定した時と中身が変わっています。確定を外して確かめてください。':adm.locked?'確定済みです。直すには確定を外してください。':'まだ確定していません。';$('btnConfirm').textContent=adm.locked?'確定を外す':'この月を確定する';
+  $('monthList').innerHTML=adm.staff.filter(s=>s.active||s.month.rows.length).map(s=>'<details class="item"><summary style="font-size:17px">'+esc(s.name)+'　'+dur(s.month.total)+(s.month.rows.some(r=>r.marks.some(m=>/^((出勤|退勤)なし|退勤が2回|長い勤務)$/.test(m)))?' <span class="tag">要確認</span>':'')+'</summary><div class="scroll"><table><thead><tr><th>日</th><th>出勤</th><th>退勤</th><th>休憩</th><th>労働</th></tr></thead><tbody>'+s.month.rows.map(r=>'<tr><td>'+jday(r.day)+'</td><td>'+r.ins.join('<br>')+'</td><td>'+r.outs.join('<br>')+'</td><td>'+r.brk+'分</td><td>'+dur(r.work)+'<br>'+tags(r.fixed?[...r.marks,'修正']:r.marks)+'</td></tr>').join('')+'</tbody></table></div></details>').join('');
+  $('fixLog').innerHTML=adm.fixes.length?'<h2>この月の修正の履歴</h2>'+adm.fixes.map(fixHtml).join(''):'';
+  if(adm.extra.length)$('fixLog').innerHTML+='<h2>直した後に届いた記録（計算には入れていません）</h2>'+adm.extra.map(x=>'<div class="item">'+esc(x.name)+'　'+kindName(x.kind)+'　'+esc(x.time)+'</div>').join('');
+  $('backupNote').textContent=adm.backup?'最後の写し：'+adm.backup.at+'（中身も確認済み）'+(adm.backup.old?'　2日より前です。Claudeに伝えてください。':''):'まだ写しがありません。';
+  const keep=(el,html)=>{const v=el.value;el.innerHTML=html;if([...el.options].some(o=>o.value===v))el.value=v};
+  keep($('fixStaff'),adm.staff.filter(s=>s.active||s.month.rows.length||s.missing.length).map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+(s.active?'':'（退職）')+'</option>').join(''));if($('fixDay').value.slice(0,7)!==adm.month)$('fixDay').value=adm.today.slice(0,7)===adm.month?adm.today:adm.month+'-01';drawFix();
+  keep($('stId'),'<option value="">新しく登録する</option>'+adm.staff.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+(s.active?'':'（退職）')+'</option>').join(''));drawStaffForm();
+}
+$('reqList').onclick=$('doneList').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const r=adm.reqs.find(x=>x.req===b.dataset.req),to=b.dataset.to;
+  if(await ask(r.name+'さんの'+jday(r.date)+'の有給を「'+to+'」にしますか？'))admin({action:'decide',req:r.req,status:to},to+'にしました。')};
+$('month').onchange=()=>admin({action:'admin'});
+function drawFix(){const s=adm.staff.find(x=>x.id===$('fixStaff').value),d=$('fixDay').value;
+  const ev=s?s.events.filter(e=>e.day===d):[];$('fixAfterDay').value=d;
+  $('fixTarget').innerHTML=ev.map(e=>'<option value="'+esc(e.id)+'">'+kindName(e.kind)+' '+e.hm+' を直す</option>').join('')+'<option value="+in">出勤の記録を足す</option><option value="+out">退勤の記録を足す</option>'+ev.map(e=>'<option value="-'+esc(e.id)+'">'+kindName(e.kind)+' '+e.hm+' を取り消す</option>').join('');
+  if(ev.length===1&&ev[0].kind==='in')$('fixTarget').value='+out';fixMode()}
+function fixMode(){$('fixTimeBox').classList.toggle('hidden',$('fixTarget').value[0]==='-')}
+$('fixStaff').onchange=drawFix;$('fixTarget').onchange=fixMode;
+$('fixDay').onchange=async()=>{const m=$('fixDay').value.slice(0,7);if(m&&m!==adm.month){const d=$('fixDay').value;if(await admin({action:'admin',month:m})){$('fixDay').value=d;drawFix()}else $('fixDay').value=''}else drawFix()};
+$('btnFix').onclick=async()=>{const t=$('fixTarget').value,rm=t[0]==='-',add=t[0]==='+';const q={action:'fix',staff:$('fixStaff').value,reason:$('fixReason').value,after:$('fixAfterDay').value+'T'+$('fixTime').value};
+  if(rm){q.remove=true;q.target=t.slice(1)}else if(add)q.kind=t.slice(1);else q.target=t;
+  if(!rm&&!$('fixTime').value){say('直した後の時刻を入れてください。','bad');return}if(!q.reason.trim()){say('理由を入れてください。','bad');return}
+  const who=$('fixStaff').selectedOptions[0].textContent;
+  if(!await ask(who+'さん\n'+$('fixTarget').selectedOptions[0].textContent+(rm?'':'\n後：'+q.after.replace('T',' '))+'\n理由：'+q.reason,'直す'))return;
+  if(await admin(q,'履歴を残して直しました。')){$('fixReason').value='';$('fixTime').value=''}};
+function drawStaffForm(){const s=adm.staff.find(x=>x.id===$('stId').value),c=s?s.contract:{};
+  $('stName').value=s?s.name:'';$('stHire').value=s?s.hire:'';$('stDays').value=c.weekDays||'';$('stHours').value=c.weekHours||'';$('stYear').value=c.yearDays||'';$('stFrom').value='';
+  $('stBreak').value=s?s.breakMin:60;$('stOver').value=(s?s.breakOver:360)/60;$('stNext').textContent=s&&s.next?s.next.replaceAll('-','/')+'から変わる予定が入っています。上は今の内容です。':'';$('stActive').checked=s?s.active:true;$('stNew').checked=false;$('stPin').value='';$('stNewBox').classList.toggle('hidden',!s);$('stFromBox').classList.toggle('hidden',!s);pinMode()}
+function pinMode(){$('stPinBox').classList.toggle('hidden',!!$('stId').value&&!$('stNew').checked)}
+$('stId').onchange=()=>{$('stLink').textContent='';drawStaffForm()};$('stNew').onchange=pinMode;
+$('btnStaff').onclick=async()=>{const nm=$('stName').value.trim();if(!nm){say('名前を入れてください。','bad');return}
+  const cur=adm.staff.find(x=>x.id===$('stId').value),fr=$('stFrom').value,rep=!!(cur&&fr&&cur.last>fr);
+  if(!await ask(nm+'さんの内容を保存しますか？'+(rep?'\n'+cur.last.replaceAll('-','/')+'からの変更は取り消して、入れ直します。':''),'保存する'))return;
+  const r=await admin({action:'staff',id:$('stId').value,name:nm,hire:$('stHire').value,weekDays:$('stDays').value,weekHours:$('stHours').value,yearDays:$('stYear').value,from:$('stFrom').value,breakMin:$('stBreak').value,breakOver:Math.round(Number($('stOver').value)*60),replace:rep,active:$('stActive').checked,newLink:$('stNew').checked,pin:$('stPin').value},'保存しました。');
+  if(r){$('stId').value='';drawStaffForm();if(r.result.key){const url=location.href.split('#')[0]+'#k='+r.result.key;$('stLink').innerHTML='<p><b>'+esc(nm)+'さんのリンク</b>（今だけ表示）</p><textarea rows="3" readonly></textarea><p class="note">本人だけに送ってください。暗証番号は口で伝えてください。</p>';$('stLink').querySelector('textarea').value=url}}};
+$('btnConfirm').onclick=async()=>{const on=!adm.locked,m=adm.month,long=adm.staff.reduce((n,s)=>n+s.month.rows.filter(r=>r.marks.includes('長い勤務')).length,0);if(await ask(on?(long?'13時間を超える勤務が'+long+'件あります。確かめましたか？\n':'')+m.replace('-','年')+'月を確定しますか？\n確定した時の写しも保存します。':'確定を外しますか？\n外した記録も残ります。',on?'確定する':'外す'))admin({action:'confirm',month:m,on},on?'確定しました。':'確定を外しました。')};
+$('btnCsv').onclick=async()=>{const m=adm.month;if(adm.moved&&!await ask('確定した時と中身が変わっています。\n今の内容で出しますか？\n先に確定を外して確かめるのがおすすめです。','今の内容で出す'))return;const r=await admin({action:'csv',month:m});if(!r)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([r.csv],{type:'text/csv'}));a.download='勤怠_'+m+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);say('ファイルを出しました。Claudeに渡してください。','good')};
+$('placeList').onclick=async e=>{const n=e.target.closest('button')?.dataset.place;if(n&&await ask(n+'を勤務地から外しますか？','外す'))admin({action:'place',name:n,remove:true},'外しました。')};
+$('btnPlace').onclick=async()=>{const name=$('plName').value.trim();if(!name){say('場所の名前を入れてください。','bad');return}if(!await ask('今いる場所を「'+name+'」として登録しますか？','登録する'))return;say('場所を確かめています。','wait');const loc=await place();if(!loc){say('今いる場所が取れませんでした。スマホの位置情報を確かめてください。','bad');return}if(await admin({action:'place',name,loc,radius:$('plRadius').value},'登録しました。'))$('plName').value=''};
+$('btnBackup').onclick=()=>admin({action:'backup'},'写しを取りました。');
+start();
+
+</script>
+</body>
+</html>
