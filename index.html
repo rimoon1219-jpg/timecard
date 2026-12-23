@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>タイムカード</title>
-<meta name="apple-mobile-web-app-title" content="タイムカード">
+<meta id="appName" name="apple-mobile-web-app-title" content="タイムカード">
+<link id="ic1" rel="icon" type="image/png" sizes="192x192" href="icon-staff-192.png">
+<link id="ic2" rel="apple-touch-icon" sizes="180x180" href="icon-staff-180.png">
+<script>if(/[#&]a=/.test(location.hash)||/[?&]kanri/.test(location.search)){document.title="タイムカード 管理";appName.content="タイムカード 管理";ic1.href="icon-kanri-192.png";ic2.href="icon-kanri-180.png"}</script>
 <meta name="robots" content="noindex">
 <style>
   :root{color-scheme:light;--green:#14532d;--green2:#166534;--cream:#fffaf0;--ink:#1f2937;--muted:#6b7280;--line:#d1d5db;--amber:#92400e;--red:#991b1b}
@@ -178,7 +181,9 @@ function show(v){['loginView','staffView','adminView'].forEach(x=>$(x).classList
 /* はじめ */
 async function start(){
   const h=new URLSearchParams(location.hash.slice(1));
-  if(h.get('a')){role='admin';key=h.get('a')}
+  // ホーム画面から開いた時に # より後ろが落ちても、管理者の画面だと分かるように ?kanri を付ける
+  if(h.get('a')||new URLSearchParams(location.search).has('kanri')){role='admin';if(h.get('a'))store.set('tc_akey',h.get('a'));key=h.get('a')||store.get('tc_akey')||'';
+    if(key)try{history.replaceState(null,'',location.pathname+'?kanri#a='+encodeURIComponent(key))}catch(e){}}
   else{role='staff';if(h.get('k')){if(store.get('tc_key')!==h.get('k')){store.del('tc_token');store.del('tc_state')}store.set('tc_key',h.get('k'))}key=store.get('tc_key')||'';token=store.get('tc_token')||''}
   await begin();
 }
@@ -355,12 +360,13 @@ $('btnStaff').onclick=async()=>{const nm=$('stName').value.trim();if(!nm){say('�
   const cur=adm.staff.find(x=>x.id===$('stId').value),fr=$('stFrom').value,rep=!!(cur&&fr&&cur.last>fr);
   if(!await ask(nm+'さんの内容を保存しますか？'+(rep?'\n'+cur.last.replaceAll('-','/')+'からの変更は取り消して、入れ直します。':''),'保存する'))return;
   const r=await admin({action:'staff',id:$('stId').value,name:nm,hire:$('stHire').value,weekDays:$('stDays').value,weekHours:$('stHours').value,yearDays:$('stYear').value,from:$('stFrom').value,breakMin:$('stBreak').value,breakOver:Math.round(Number($('stOver').value)*60),replace:rep,active:$('stActive').checked,newLink:$('stNew').checked,pin:$('stPin').value},'保存しました。');
-  if(r){$('stId').value='';drawStaffForm();if(r.result.key){const url=location.href.split('#')[0]+'#k='+r.result.key;$('stLink').innerHTML='<p><b>'+esc(nm)+'さんのリンク</b>（今だけ表示）</p><textarea rows="3" readonly></textarea><p class="note">本人だけに送ってください。暗証番号は口で伝えてください。</p>';$('stLink').querySelector('textarea').value=url}}};
+  if(r){$('stId').value='';drawStaffForm();if(r.result.key){const url=location.origin+location.pathname+'#k='+r.result.key;$('stLink').innerHTML='<p><b>'+esc(nm)+'さんのリンク</b>（今だけ表示）</p><textarea rows="3" readonly></textarea><p class="note">本人だけに送ってください。暗証番号は口で伝えてください。</p>';$('stLink').querySelector('textarea').value=url}}};
 $('btnConfirm').onclick=async()=>{const on=!adm.locked,m=adm.month,long=adm.staff.reduce((n,s)=>n+s.month.rows.filter(r=>r.marks.includes('長い勤務')).length,0);if(await ask(on?(long?'13時間を超える勤務が'+long+'件あります。確かめましたか？\n':'')+m.replace('-','年')+'月を確定しますか？\n確定した時の写しも保存します。':'確定を外しますか？\n外した記録も残ります。',on?'確定する':'外す'))admin({action:'confirm',month:m,on},on?'確定しました。':'確定を外しました。')};
 $('btnCsv').onclick=async()=>{const m=adm.month;if(adm.moved&&!await ask('確定した時と中身が変わっています。\n今の内容で出しますか？\n先に確定を外して確かめるのがおすすめです。','今の内容で出す'))return;const r=await admin({action:'csv',month:m});if(!r)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([r.csv],{type:'text/csv'}));a.download='勤怠_'+m+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);say('ファイルを出しました。Claudeに渡してください。','good')};
 $('placeList').onclick=async e=>{const n=e.target.closest('button')?.dataset.place;if(n&&await ask(n+'を勤務地から外しますか？','外す'))admin({action:'place',name:n,remove:true},'外しました。')};
 $('btnPlace').onclick=async()=>{const name=$('plName').value.trim();if(!name){say('場所の名前を入れてください。','bad');return}if(!await ask('今いる場所を「'+name+'」として登録しますか？','登録する'))return;say('場所を確かめています。','wait');const loc=await place();if(!loc){say('今いる場所が取れませんでした。スマホの位置情報を確かめてください。','bad');return}if(await admin({action:'place',name,loc,radius:$('plRadius').value},'登録しました。'))$('plName').value=''};
 $('btnBackup').onclick=()=>admin({action:'backup'},'写しを取りました。');
+window.addEventListener('hashchange',()=>location.reload());
 start();
 
 </script>
